@@ -47,7 +47,7 @@ setup-env/
     │   └── mirror.conf
     ├── docker/              # Docker Engine
     │   ├── main.sh
-    │   ├── install.sh       #   下载官方脚本 → 去静默 → 安装
+    │   ├── install.sh       #   下载官方脚本 → 去除 apt-get -qq → 安装
     │   ├── mirror.sh        #   配置 /etc/docker/daemon.json 镜像加速
     │   └── daemon.json      #   registry-mirrors 配置
     ├── k3s/                 # k3s Kubernetes
@@ -67,7 +67,7 @@ setup-env/
     │       └── registry.k8s.io/
     ├── new-api/             # New API (calciumion/new-api Docker 部署)
     │   ├── main.sh
-    │   └── install.sh       #   支持 SQLite / MySQL (0600 .env) / 自定义绑定地址
+    │   └── install.sh       #   支持 SQLite / MySQL (挂载卷外 0600 .env) / 自定义绑定地址
     ├── npm/                 # Node.js + npm
     │   ├── main.sh
     │   ├── install.sh       #   支持 APT_MIRROR=https://mirrors.tuna.tsinghua.edu.cn
@@ -106,16 +106,16 @@ setup-env/
 
 ### 镜像配置走文件
 
-镜像 URL 统一放在配置文件里（如 `mirror.conf`、`daemon.json`、`registries.yaml`、`hosts.toml`），改镜像不需要改脚本。执行时命令行参数可以临时覆盖。
+镜像 URL 统一放在配置文件里（如 `mirror.conf`、`daemon.json`、`registries.yaml`、`hosts.toml`），改镜像不需要改脚本。执行时命令行参数可以临时覆盖。内置的国内 Docker/containerd 社区镜像地址可能随上游变动，按需更新配置文件即可。
 
 ### 备份再覆盖 (bac_cp)
 
-所有系统配置文件的写入都先备份（`file → file.bac.N`），来自 `lib/common.sh`。
+所有配置文件的写入均经 `lib/common.sh` 的 `bac_cp` / `sudo_bac_cp`（文件内容未变时幂等跳过，发生变更时自动备份为 `file.bac.N`）。
 
 ### 安装可见可确认
 
-- Docker 官方脚本只 patch `-qq` 和 `>/dev/null`（保留 `-y`，官方脚本可信）
-- npm 等通过 apt 安装不加 `-y` 和 `DEBIAN_FRONTEND=noninteractive`，用户正常确认
+- Docker 官方脚本仅移除 `apt-get` 命令中的 `-qq`（保留 `-y` 与脚本内原有重定向，官方脚本可信）
+- apt 系安装（`npm`、`pre-commit` 的 apt 回退等）均不加 `-y` 与 `DEBIAN_FRONTEND=noninteractive`，由用户确认待装包列表
 
 ## 添加新环境
 
@@ -128,7 +128,7 @@ mkdir -p env/<name>
 **env/\<name\>/main.sh**（入口）：
 ```bash
 #!/bin/bash
-set -e
+set -euo pipefail
 ENV_DIR="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 COMMAND="${1:-install}"
 [ "$COMMAND" = "-h" ] || [ "$COMMAND" = "--help" ] && { echo "Usage: ..."; exit 0; }

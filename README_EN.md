@@ -37,7 +37,7 @@ Modular Linux environment bootstrapper and mirror configurator. A fixed router (
 ```
 setup-env/
 ├── main.sh                  # Fixed environment router
-├── lib/common.sh            # Shared helpers (bac_cp, logging)
+├── lib/common.sh            # Shared helpers (idempotent bac_cp/sudo_bac_cp, stderr logging)
 ├── tests/
 │   └── smoke_test.sh        # Syntax, help, router, and sandbox smoke tests
 └── env/
@@ -45,7 +45,7 @@ setup-env/
     ├── docker/              # Docker Engine install & daemon.json mirror
     ├── k3s/                 # k3s install & registries.yaml mirror
     ├── kubeadm/             # containerd certs.d/<registry>/hosts.toml mirrors
-    ├── new-api/             # New API Docker deployment (0600 .env, masked DSN)
+    ├── new-api/             # New API Docker deployment (host-only 0600 .env outside /data, masked DSN)
     ├── npm/                 # Node.js + npm install & registry mirror
     ├── npm-claude/          # @anthropic-ai/claude-code
     ├── npm-codex/           # @openai/codex (OpenAI Codex CLI)
@@ -53,6 +53,8 @@ setup-env/
     ├── pre-commit/          # pre-commit framework installer
     └── uv/                  # uv install & uv.toml [[index]] mirror
 ```
+
+> Note: Community CN registry mirrors in `daemon.json`, `registries.yaml`, and `hosts.toml` are third-party endpoints and may change over time; update those config files or pass CLI overrides as needed.
 
 ## Verification
 
