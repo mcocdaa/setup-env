@@ -1,6 +1,6 @@
 #!/bin/bash
 # @openai/codex (OpenAI Codex CLI) installation via npm
-set -e
+set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$(realpath "$0")")/../../lib/common.sh"
 

@@ -3,7 +3,7 @@
 # 1. Detect OS, architecture, and codename
 # 2. Backup existing sources (/etc/apt/sources.list.d/ubuntu.sources or /etc/apt/sources.list)
 # 3. Write/update mirror URLs (DEB822 on Ubuntu 24.04+, legacy sources.list otherwise)
-set -e
+set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$(realpath "$0")")/../../lib/common.sh"
 
@@ -93,31 +93,16 @@ esac
 log_info "Detected: $OS $CODENAME ($ARCH)"
 log_info "Mirror:   $MIRROR_URL"
 
-backup_and_install_sources() {
-    local tmp_file="$1"
-    local dst_file="$2"
-
-    if [ -f "$dst_file" ]; then
-        local n=0
-        while [ -f "${dst_file}.bac.${n}" ]; do
-            n=$((n + 1))
-        done
-        log_warn "Backing up $dst_file → ${dst_file}.bac.${n}"
-        sudo cp "$dst_file" "${dst_file}.bac.${n}"
-    fi
-
-    sudo cp "$tmp_file" "$dst_file"
-    rm -f "$tmp_file"
-}
-
 DEB822_SOURCES="/etc/apt/sources.list.d/ubuntu.sources"
 SOURCES_LIST="/etc/apt/sources.list"
 TMP_SOURCES="$(mktemp)"
+trap 'rm -f "$TMP_SOURCES"' EXIT
 
 if [ "$OS" = "ubuntu" ] && [ -f "$DEB822_SOURCES" ]; then
     log_info "Detected DEB822 apt sources: $DEB822_SOURCES"
-    sed -E "s|^URIs:.*|URIs: ${MIRROR_URL}/${UBUNTU_REPO}/|" "$DEB822_SOURCES" > "$TMP_SOURCES"
-    backup_and_install_sources "$TMP_SOURCES" "$DEB822_SOURCES"
+    awk -v uri="${MIRROR_URL}/${UBUNTU_REPO}/" '/^URIs:/ { print "URIs: " uri; next } { print }' \
+        "$DEB822_SOURCES" > "$TMP_SOURCES"
+    sudo_bac_cp "$TMP_SOURCES" "$DEB822_SOURCES"
 else
     case "$OS" in
         ubuntu)
@@ -145,7 +130,7 @@ deb $MIRROR_URL/debian-security/ $CODENAME-security main contrib non-free non-fr
 EOF
             ;;
     esac
-    backup_and_install_sources "$TMP_SOURCES" "$SOURCES_LIST"
+    sudo_bac_cp "$TMP_SOURCES" "$SOURCES_LIST"
 fi
 
 log_info "Apt sources updated to mirror."

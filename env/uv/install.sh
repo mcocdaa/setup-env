@@ -1,6 +1,6 @@
 #!/bin/bash
 # uv installation — fast Python package and project manager
-set -e
+set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$(realpath "$0")")/../../lib/common.sh"
 

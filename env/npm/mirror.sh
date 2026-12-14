@@ -1,6 +1,6 @@
 #!/bin/bash
 # Configure npm registry mirror
-set -e
+set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$(realpath "$0")")/../../lib/common.sh"
 

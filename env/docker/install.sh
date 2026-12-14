@@ -1,9 +1,9 @@
 #!/bin/bash
 # Docker Engine installation
 # 1. Download the official install script
-# 2. Patch out -qq and >/dev/null so we can see progress
+# 2. Strip -qq quiet flags on apt-get lines so package progress is visible
 # 3. Run the installer (keeps -y / DEBIAN_FRONTEND — trusted official script)
-set -e
+set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$(realpath "$0")")/../../lib/common.sh"
 
@@ -15,7 +15,7 @@ Download and install Docker Engine.
 
 Steps:
   1. Download get.docker.com install script (if not cached)
-  2. Patch -qq and >/dev/null to show install progress
+  2. Strip -qq quiet flags on apt-get commands to show install progress
   3. Run the installer with sudo
 
 Options:
@@ -41,11 +41,13 @@ if [ ! -f "$DOCKER_SCRIPT" ]; then
     curl -fsSL https://get.docker.com -o "$DOCKER_SCRIPT"
 fi
 
-# Patch: only remove -qq quiet flags and >/dev/null so output is visible
-# Keep -y and DEBIAN_FRONTEND — it's the trusted official Docker installer
-log_info "Patching -qq and >/dev/null to show install progress..."
-sed -i 's/-qq//g' "$DOCKER_SCRIPT"
-sed -i 's| >/dev/null||g' "$DOCKER_SCRIPT"
+# Only strip -qq quiet flags on apt-get commands so package progress is visible
+# without disturbing >/dev/null redirections in shell feature checks.
+log_info "Removing -qq quiet flags on apt-get commands to show install progress..."
+TMP_SCRIPT="$(mktemp)"
+trap 'rm -f "$TMP_SCRIPT"' EXIT
+sed -E '/apt-get/s/[[:space:]]+-qq([[:space:]"'"'"']|$)/\1/g' "$DOCKER_SCRIPT" > "$TMP_SCRIPT"
+mv "$TMP_SCRIPT" "$DOCKER_SCRIPT"
 
 # Run the installer
 log_info "Running Docker installer..."

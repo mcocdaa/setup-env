@@ -1,6 +1,6 @@
 #!/bin/bash
 # new-api env — deploy New API (LLM gateway) via Docker
-set -e
+set -euo pipefail
 ENV_DIR="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 
 show_help() {
@@ -36,8 +36,8 @@ case "$COMMAND" in
         exec bash "$ENV_DIR/install.sh" "$@"
         ;;
     *)
-        echo "Unknown command: $COMMAND"
-        echo "Run 'main.sh new-api -h' for usage."
+        echo "Unknown command: $COMMAND" >&2
+        echo "Run 'main.sh new-api -h' for usage." >&2
         exit 1
         ;;
 esac

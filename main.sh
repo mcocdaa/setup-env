@@ -16,7 +16,7 @@
 #   ./main.sh npm mirror               # Configure npm mirror
 # =============================================================================
 
-set -e
+set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 
@@ -84,7 +84,7 @@ if [ -z "$ENV_NAME" ]; then
 fi
 
 if [[ "$ENV_NAME" == *"/"* || "$ENV_NAME" == "." || "$ENV_NAME" == ".." ]]; then
-    echo "ERROR: Invalid environment name '$ENV_NAME'"
+    echo "ERROR: Invalid environment name '$ENV_NAME'" >&2
     exit 1
 fi
 
@@ -93,14 +93,16 @@ shift
 ENV_MAIN="$ROOT_DIR/env/$ENV_NAME/main.sh"
 
 if [ ! -f "$ENV_MAIN" ]; then
-    echo "ERROR: Unknown environment '$ENV_NAME'"
-    echo "       No main.sh found at env/$ENV_NAME/main.sh"
-    echo ""
-    echo "Available environments:"
-    for d in "$ROOT_DIR"/env/*/; do
-        [ -d "$d" ] || continue
-        echo "  - $(basename "$d")"
-    done
+    {
+        echo "ERROR: Unknown environment '$ENV_NAME'"
+        echo "       No main.sh found at env/$ENV_NAME/main.sh"
+        echo ""
+        echo "Available environments:"
+        for d in "$ROOT_DIR"/env/*/; do
+            [ -d "$d" ] || continue
+            echo "  - $(basename "$d")"
+        done
+    } >&2
     exit 1
 fi
 

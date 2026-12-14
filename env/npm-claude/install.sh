@@ -1,6 +1,6 @@
 #!/bin/bash
 # @anthropic-ai/claude-code (Claude Code CLI) installation via npm
-set -e
+set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$(realpath "$0")")/../../lib/common.sh"
 

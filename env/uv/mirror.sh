@@ -1,6 +1,6 @@
 #!/bin/bash
 # Configure uv PyPI mirror
-set -e
+set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$(realpath "$0")")/../../lib/common.sh"
 
@@ -54,19 +54,21 @@ log_info "Configuring uv PyPI mirror: $MIRROR_URL"
 
 mkdir -p "$UV_CONFIG_DIR"
 
-if [ -f "$UV_CONFIG" ]; then
-    log_warn "Backing up existing $UV_CONFIG"
-    n=0
-    while [ -f "${UV_CONFIG}.bac.${n}" ]; do n=$((n + 1)); done
-    cp "$UV_CONFIG" "${UV_CONFIG}.bac.${n}"
-fi
+TMP_UV="$(mktemp)"
+trap 'rm -f "$TMP_UV"' EXIT
 
-# Write valid uv.toml [[index]] configuration
-cat > "$UV_CONFIG" <<EOF
+# Escape backslashes and double quotes for valid TOML string literal
+ESCAPED_URL="${MIRROR_URL//\\/\\\\}"
+ESCAPED_URL="${ESCAPED_URL//\"/\\\"}"
+
+# Write valid uv.toml [[index]] configuration via idempotent bac_cp
+cat > "$TMP_UV" <<EOF
 [[index]]
-url = "${MIRROR_URL}"
+url = "${ESCAPED_URL}"
 default = true
 EOF
+
+bac_cp "$TMP_UV" "$UV_CONFIG"
 
 log_info "uv mirror configured at $UV_CONFIG"
 log_info "You can also set it via environment:"

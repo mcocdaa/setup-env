@@ -1,6 +1,6 @@
 #!/bin/bash
 # kubeadm env — kubeadm-based Kubernetes (containerd runtime)
-set -e
+set -euo pipefail
 ENV_DIR="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 
 show_help() {
@@ -35,8 +35,8 @@ case "$COMMAND" in
         exec bash "$ENV_DIR/$COMMAND.sh" "$@"
         ;;
     *)
-        echo "Unknown command: $COMMAND"
-        echo "Run 'main.sh kubeadm -h' for usage."
+        echo "Unknown command: $COMMAND" >&2
+        echo "Run 'main.sh kubeadm -h' for usage." >&2
         exit 1
         ;;
 esac

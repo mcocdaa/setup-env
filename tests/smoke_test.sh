@@ -109,15 +109,23 @@ else
     fail "router dispatch unexpected: apt=$out_apt kubeadm=$out_kubeadm docker=$out_docker uv=$out_uv"
 fi
 
-# 5. 验证 uv/mirror.sh 生成合法 [[index]] uv.toml 及备份
+# 5. 验证 uv/mirror.sh 生成合法 [[index]] uv.toml 及 bac_cp 幂等备份
 UV_CFG="$TMP_DIR/uv/uv.toml"
 UV_CONFIG_FILE="$UV_CFG" bash "$REPO_ROOT/main.sh" uv mirror "https://example.org/simple" >/dev/null
+# Repeated identical run must be idempotent (no .bac.0 created)
+UV_CONFIG_FILE="$UV_CFG" bash "$REPO_ROOT/main.sh" uv mirror "https://example.org/simple" >/dev/null
+if [[ -f "${UV_CFG}.bac.0" ]]; then
+    fail "uv mirror created backup on identical repeated run"
+fi
+UV_CONFIG_FILE="$UV_CFG" bash "$REPO_ROOT/main.sh" uv mirror "https://example.org/simple2" >/dev/null
+# Second identical run of new URL must not create .bac.1
 UV_CONFIG_FILE="$UV_CFG" bash "$REPO_ROOT/main.sh" uv mirror "https://example.org/simple2" >/dev/null
 if grep -Fq '[[index]]' "$UV_CFG" \
     && grep -Fq 'url = "https://example.org/simple2"' "$UV_CFG" \
     && grep -Fq 'default = true' "$UV_CFG" \
-    && [[ -f "${UV_CFG}.bac.0" ]]; then
-    pass "uv mirror writes [[index]] uv.toml and creates .bac.0 backup"
+    && [[ -f "${UV_CFG}.bac.0" ]] \
+    && [[ ! -f "${UV_CFG}.bac.1" ]]; then
+    pass "uv mirror writes [[index]] uv.toml with idempotent bac_cp backups"
 else
     fail "uv mirror config check failed"
 fi
@@ -131,7 +139,7 @@ else
     fail "npm-codex package check failed"
 fi
 
-# 7. 验证 new-api 默认绑定 127.0.0.1、DSN 脱敏及 0600 .env 文件（使用 mock docker）
+# 7. 验证 new-api 默认绑定 127.0.0.1、含 @ 密码的 DSN 脱敏及 .env 位于 $DATA_DIR 外（使用 mock docker）
 mkdir -p "$TMP_DIR/bin"
 DOCKER_LOG="$TMP_DIR/docker.log"
 cat > "$TMP_DIR/bin/docker" <<'EOF'
@@ -145,19 +153,76 @@ EOF
 chmod +x "$TMP_DIR/bin/docker"
 
 NEW_API_DATA="$TMP_DIR/new-api-data"
+NEW_API_ENV="${NEW_API_DATA}.env"
 new_api_out="$(PATH="$TMP_DIR/bin:$PATH" MOCK_DOCKER_LOG="$DOCKER_LOG" \
-    bash "$REPO_ROOT/main.sh" new-api install --mysql --sql-dsn "root:SuperSecret123@tcp(db:3306)/oneapi" -d "$NEW_API_DATA")"
-env_mode="$(stat -c '%a' "$NEW_API_DATA/.env" 2>/dev/null || stat -f '%Lp' "$NEW_API_DATA/.env")"
+    bash "$REPO_ROOT/main.sh" new-api install --mysql --sql-dsn "root:Super@Secret@123@tcp(db:3306)/oneapi" -d "$NEW_API_DATA")"
+env_mode="$(stat -c '%a' "$NEW_API_ENV" 2>/dev/null || stat -f '%Lp' "$NEW_API_ENV")"
 
-if [[ "$new_api_out" != *"SuperSecret123"* ]] \
+if [[ "$new_api_out" != *"Super"* ]] \
+    && [[ "$new_api_out" != *"Secret"* ]] \
     && [[ "$new_api_out" == *"root:***@tcp(db:3306)/oneapi"* ]] \
     && [[ "$env_mode" == "600" ]] \
+    && [[ ! -e "$NEW_API_DATA/.env" ]] \
     && grep -Fq -- "-p 127.0.0.1:3000:3000" "$DOCKER_LOG" \
-    && grep -Fq -- "--env-file $NEW_API_DATA/.env" "$DOCKER_LOG" \
-    && ! grep -Fq "SuperSecret123" "$DOCKER_LOG"; then
-    pass "new-api masks DSN in logs, binds 127.0.0.1 by default, and uses 0600 --env-file"
+    && grep -Fq -- "--env-file $NEW_API_ENV" "$DOCKER_LOG" \
+    && ! grep -Fq "Super" "$DOCKER_LOG"; then
+    pass "new-api masks @ passwords in DSN, keeps 0600 .env outside mounted /data, and binds 127.0.0.1"
 else
     fail "new-api security check failed (mode=$env_mode, out=$new_api_out, log=$(cat "$DOCKER_LOG"))"
+fi
+
+# 7b. 验证 new-api 拒绝将 --env-file 放进挂载目录 $DATA_DIR 内
+bad_env_out="$TMP_DIR/bad_env.out"
+bad_env_err="$TMP_DIR/bad_env.err"
+if PATH="$TMP_DIR/bin:$PATH" MOCK_DOCKER_LOG="$DOCKER_LOG" \
+    bash "$REPO_ROOT/main.sh" new-api install -d "$NEW_API_DATA" --env-file "$NEW_API_DATA/secret.env" \
+    >"$bad_env_out" 2>"$bad_env_err"; then
+    fail "new-api accepted --env-file inside mounted data directory"
+elif [[ -s "$bad_env_err" ]] && grep -Fq "must NOT reside inside" "$bad_env_err"; then
+    pass "new-api rejects --env-file inside bind-mounted data directory with stderr error"
+else
+    fail "new-api --env-file guard did not emit expected stderr message"
+fi
+
+# 8. 验证所有错误输出写入 stderr（stdout 为空）
+stderr_ok=true
+out_f="$TMP_DIR/errtest.out"
+err_f="$TMP_DIR/errtest.err"
+if bash "$REPO_ROOT/main.sh" nonexistent_env >"$out_f" 2>"$err_f"; then
+    stderr_ok=false
+fi
+if [[ -s "$out_f" ]] || [[ ! -s "$err_f" ]]; then
+    stderr_ok=false
+fi
+if bash "$REPO_ROOT/main.sh" docker unknown_cmd >"$out_f" 2>"$err_f"; then
+    stderr_ok=false
+fi
+if [[ -s "$out_f" ]] || [[ ! -s "$err_f" ]]; then
+    stderr_ok=false
+fi
+if bash -c 'source "$1"; log_error "boom"' _ "$REPO_ROOT/lib/common.sh" >"$out_f" 2>"$err_f"; then
+    if [[ -s "$out_f" ]] || [[ ! -s "$err_f" ]]; then
+        stderr_ok=false
+    fi
+else
+    stderr_ok=false
+fi
+if $stderr_ok; then
+    pass "router, module dispatchers, and log_error emit errors to stderr only"
+else
+    fail "error stream check failed (errors leaked to stdout)"
+fi
+
+# 9. 验证 AGENTS.md / CLAUDE.md 软链、docker/install.sh 安全补丁与 apt 非 -y 一致性
+if [[ -f "$REPO_ROOT/AGENTS.md" ]] \
+    && [[ ! -e "$REPO_ROOT/AGENT.md" ]] \
+    && [[ -L "$REPO_ROOT/CLAUDE.md" ]] \
+    && [[ "$(readlink "$REPO_ROOT/CLAUDE.md")" == "AGENTS.md" ]] \
+    && ! grep -Eq 'sed.*>/dev/null' "$REPO_ROOT/env/docker/install.sh" \
+    && ! grep -Fq 'apt-get install -y' "$REPO_ROOT/env/pre-commit/install.sh"; then
+    pass "AGENTS.md + CLAUDE.md symlink, safe docker install patch, and apt policy checks passed"
+else
+    fail "repo hygiene checks failed (AGENTS.md / docker patch / apt -y)"
 fi
 
 echo ""

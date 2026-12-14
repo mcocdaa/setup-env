@@ -1,6 +1,6 @@
 #!/bin/bash
 # Configure kubeadm containerd registry mirrors via per-registry hosts.toml
-set -e
+set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$(realpath "$0")")/../.." && pwd)"
 # shellcheck source=/dev/null
 source "$ROOT_DIR/lib/common.sh"
@@ -65,12 +65,8 @@ for reg_dir in "$CERTS_SRC"/*/; do
         sudo mkdir -p "$dst_dir"
     fi
 
-    # Backup then copy (needs root for system paths) using positional parameters
-    sudo bash -c '
-        # shellcheck source=/dev/null
-        source "$1"
-        bac_cp "$2" "$3"
-    ' _ "$ROOT_DIR/lib/common.sh" "$src" "$dst_dir/hosts.toml"
+    # Backup then copy (needs root for system paths)
+    sudo_bac_cp "$src" "$dst_dir/hosts.toml"
 done
 
 if [ "$found" -eq 0 ]; then

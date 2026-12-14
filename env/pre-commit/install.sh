@@ -2,7 +2,7 @@
 # pre-commit installation (uv tool -> pipx -> apt-get -> pip fallback)
 # pre-commit is a framework for managing and maintaining
 # multi-language pre-commit hooks.
-set -e
+set -euo pipefail
 # shellcheck source=/dev/null
 source "$(dirname "$(realpath "$0")")/../../lib/common.sh"
 
@@ -15,7 +15,7 @@ Install pre-commit — a framework for managing git pre-commit hooks.
 Installation preference order:
   1. uv tool install pre-commit
   2. pipx install pre-commit
-  3. sudo apt-get install -y pre-commit
+  3. sudo apt-get install pre-commit
   4. pip3/pip install --user --break-system-packages pre-commit
 
 After install, set up hooks in your repo:
@@ -45,7 +45,7 @@ elif command -v pipx &>/dev/null; then
 elif command -v apt-get &>/dev/null; then
     log_info "Using: apt-get install pre-commit"
     sudo apt-get update
-    sudo apt-get install -y pre-commit
+    sudo apt-get install pre-commit
 else
     PIP=""
     for p in pip3 pip; do

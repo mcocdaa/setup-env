@@ -1,7 +1,7 @@
 #!/bin/bash
 # Common utilities sourced by all env scripts
 
-set -e
+set -euo pipefail
 
 # Colors
 RED='\033[0;31m'
@@ -11,9 +11,10 @@ NC='\033[0m' # No Color
 
 log_info()  { echo -e "${GREEN}[INFO]${NC}  $*"; }
 log_warn()  { echo -e "${YELLOW}[WARN]${NC}  $*"; }
-log_error() { echo -e "${RED}[ERROR]${NC} $*"; }
+log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 
-# Backup then copy — if dst exists, rename it to dst.bac.N before copying
+# Backup then copy — idempotent: skips backup and copy if dst already matches src.
+# If dst exists and differs, copies dst to dst.bac.N before overwriting dst.
 # Usage: bac_cp <src> <dst>
 bac_cp() {
     local src="$1"
@@ -25,6 +26,10 @@ bac_cp() {
     fi
 
     if [ -f "$dst" ]; then
+        if cmp -s "$src" "$dst"; then
+            log_info "Unchanged '${dst}' (already matches '${src}')"
+            return 0
+        fi
         # Find next available .bac.N suffix
         local n=0
         while [ -f "${dst}.bac.${n}" ]; do
@@ -38,12 +43,17 @@ bac_cp() {
     log_info "Copied '${src}' -> '${dst}'"
 }
 
-# Return the directory of the current env (where this script's caller lives)
-# Usage: ENV_DIR=$(env_dir)
-env_dir() {
-    # Walk up the call stack to find the env dir
-    # The caller is inside env/<name>/ so we use BASH_SOURCE
-    dirname "$(realpath "${BASH_SOURCE[1]}")"
+# Backup then copy as root via positional parameters (safe for spaces/special chars)
+# Usage: sudo_bac_cp <src> <dst>
+sudo_bac_cp() {
+    local src="$1"
+    local dst="$2"
+
+    sudo bash -c '
+        # shellcheck source=/dev/null
+        source "$1"
+        bac_cp "$2" "$3"
+    ' _ "$ROOT_DIR/lib/common.sh" "$src" "$dst"
 }
 
 # Root of the install project
